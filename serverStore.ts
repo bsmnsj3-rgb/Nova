@@ -1177,6 +1177,46 @@ export function seedDemo(): PlatformDB {
 }
 
 let cachedDB: PlatformDB | null = null;
+let remoteWriteQueue: Promise<void> = Promise.resolve();
+
+const remoteStateUrl = (): string => String(process.env.DATABASE_API_URL || '').trim().replace(/\/$/, '');
+const remoteStateKey = (): string => String(process.env.DATABASE_API_KEY || '').trim();
+
+async function persistRemoteState(clean: PlatformDB): Promise<void> {
+  const base = remoteStateUrl();
+  const key = remoteStateKey();
+  if (!base || !key) return;
+  const response = await fetch(base + '/state', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify(clean)
+  });
+  if (!response.ok) throw new Error(`Remote database save failed: HTTP ${response.status}`);
+}
+
+export async function initServerDB(): Promise<void> {
+  if (cachedDB) return;
+  const base = remoteStateUrl();
+  const key = remoteStateKey();
+  if (base && key) {
+    const response = await fetch(base + '/state', {
+      headers: { Authorization: 'Bearer ' + key, 'Cache-Control': 'no-store' }
+    });
+    if (!response.ok) throw new Error(`Remote database load failed: HTTP ${response.status}`);
+    const raw = await response.text();
+    if (raw && raw !== 'null') {
+      cachedDB = normalizeDB(JSON.parse(raw));
+      console.log('[SuperNova DB] Loaded persistent Cloudflare D1 state.');
+      return;
+    }
+    cachedDB = seedReal();
+    saveServerDB(cachedDB);
+    await remoteWriteQueue;
+    console.log('[SuperNova DB] Initialized persistent Cloudflare D1 state.');
+    return;
+  }
+  loadServerDB();
+}
 
 export function loadServerDB(): PlatformDB {
   if (cachedDB) return cachedDB;
@@ -1197,12 +1237,20 @@ export function loadServerDB(): PlatformDB {
 export function saveServerDB(db: PlatformDB): void {
   const clean = normalizeDB(db);
   cachedDB = clean;
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(clean, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch (err) {
+    console.warn('[SuperNova DB] Local cache write skipped:', err);
   }
-  const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(clean, null, 2), 'utf-8');
-  fs.renameSync(tmpFile, DB_FILE);
+  if (remoteStateUrl() && remoteStateKey()) {
+    const snapshot = structuredClone(clean);
+    remoteWriteQueue = remoteWriteQueue
+      .then(() => persistRemoteState(snapshot))
+      .catch((err) => console.error('[SuperNova DB] Persistent Cloudflare save failed:', err));
+  }
 }
 
 export function runAutoWeeklyOnServer(db: PlatformDB): boolean {
