@@ -11,6 +11,7 @@ import {
   LISTS,
   digits,
   isSessionValidOnServer,
+  initServerDB,
   loadServerDB,
   maskFirstFather,
   normStaff,
@@ -622,7 +623,8 @@ async function startServer() {
     next();
   });
 
-  // Ensure initial DB exists on boot
+  // Load the durable database before accepting traffic.
+  await initServerDB();
   loadServerDB();
 
   app.get('/api/health', (_req: Request, res: Response) => {
