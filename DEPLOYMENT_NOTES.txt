@@ -1,0 +1,16 @@
+SUPERNOVA - PRE-LAUNCH NOTES
+
+Changes in this package:
+- Existing visual assets, banners, images, UI, and features are retained.
+- Student/parent sign-in remains code-only.
+- Fresh production data no longer includes the publicly-known sample student roster or default supervisor codes.
+- A fresh installation generates a unique initial doctor code and prints it once in the server startup logs; it is also stored in DATA_DIR/.initial-doctor-code.
+- Server-side validation now rejects duplicate or invalid student, parent, staff, and owner access codes before saving.
+- Login protection is tightened to 8 failed attempts per IP per 15 minutes and uses Express's resolved client IP instead of trusting a raw X-Forwarded-For header.
+- API login responses are marked no-store and additional security headers are applied.
+- DATA_DIR is configurable so the database, session secret, push settings, and uploaded videos can be placed on persistent storage.
+
+IMPORTANT FOR DEPLOYMENT:
+The app must use persistent storage. On Render, attach a persistent disk mounted at /var/data and set DATA_DIR=/var/data. Without persistent storage, any local-file database can be lost when the host replaces the instance. Persistent storage on Render may require a paid plan.
+
+The app has not been deployed or penetration-tested from this package. Run the production build and test student/parent/staff login, student creation, code export, restart persistence, and role permissions before opening public registration.

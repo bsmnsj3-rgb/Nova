@@ -1,0 +1,6 @@
+{
+  "name": "Super Nova — منصة د. سيد مجدي التعليمية",
+  "description": "منصة Super Nova التعليمية الذكية بإدارة د. سيد مجدي — بوابة متكاملة للطلاب وأولياء الأمور والمشرفين.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
